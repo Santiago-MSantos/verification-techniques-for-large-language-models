@@ -228,6 +228,8 @@ class GeneralLStarLearner:
                     if surpassed_max_query_len:
                         # return a bound string instead of a bare True
                         return 'max_query_length'
+                    closed_sequences.clear()
+                    continue
 
                 duration = time.time() - start_closing_time
                 if self.log_hierachy >= trace_log:
