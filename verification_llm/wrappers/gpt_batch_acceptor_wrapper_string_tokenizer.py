@@ -17,6 +17,7 @@ class GPTBatchAcceptorWrapperStringTokenizer:
         topk=None,
         check_is_defined=True,
         debug=False,
+        batch_size=32,
     ):
         self.guide = guide
         self.model = model
@@ -27,6 +28,7 @@ class GPTBatchAcceptorWrapperStringTokenizer:
         self._topk = topk
         self._check_is_defined = check_is_defined
         self._debug = debug
+        self._batch_size = batch_size
 
     @property
     def name(self) -> str:
@@ -93,7 +95,7 @@ class GPTBatchAcceptorWrapperStringTokenizer:
             input_ids: torch.Tensor,
             attention_mask: torch.Tensor,
             top_k: int | None = None,
-    ) -> list[bool]:
+    ) -> torch.Tensor:
         """
         Check if sequences are valid according to:
         - Optional top-k sampling constraint
@@ -104,27 +106,20 @@ class GPTBatchAcceptorWrapperStringTokenizer:
             attention_mask: Tensor [B, T]
             top_k: int | None
         Returns:
-            list[bool]: validity per sequence
+            torch.Tensor: validity per sequence
         """
         B, T = input_ids.shape
-        device = next(self.model.parameters()).device
-        input_ids = input_ids.to(device)
-        attention_mask = attention_mask.to(device) if attention_mask is not None else None
 
         with torch.no_grad():
             logits = self.model(input_ids, attention_mask=attention_mask).logits      # [B, T, V]
 
+        # --- 1. Top-K Check ---
         shift_logits = logits[:, :-1, :]          # [B, T-1, V]
         shift_labels = input_ids[:, 1:]           # [B, T-1]
-
-        # Determine real positions
-        if attention_mask is not None:
-            real_positions = attention_mask[:, 1:] == 1      # [B, T-1]
-        else:
-            real_positions = (shift_labels != self.tokenizer.pad_token_id)
+        real_positions = (attention_mask[:, 1:] == 1)
 
         # Initialize validity
-        valid = torch.ones(B, dtype=torch.bool, device=device)
+        valid = torch.ones(B, dtype=torch.bool, device=self.device)
 
         # Optional Top-K check
         if top_k is not None and top_k > 0:
@@ -135,104 +130,73 @@ class GPTBatchAcceptorWrapperStringTokenizer:
                 shift_logits, dim=-1, index=shift_labels.unsqueeze(-1)
             )  # [B, T-1, 1]
 
-            too_low = target_logits < cutoff
-            real_too_low = too_low.squeeze(-1) & real_positions
+            too_low = (target_logits < cutoff).squeeze(-1)
+            valid = valid & ~(too_low & real_positions).any(dim=1)
+            
+            del topk_values, cutoff, target_logits, too_low # Liberar RAM
 
-            any_real_masked = real_too_low.any(dim=1)
-            valid = valid & ~any_real_masked
-
-        # EOS check after last real token
-        seq_lengths = attention_mask.sum(dim=1) if attention_mask is not None else \
-                    (input_ids != self.tokenizer.pad_token_id).sum(dim=1)
-
+        # --- 2. EOS Check ---
+        # Buscamos la posición del último token real antes del padding
+        seq_lengths = attention_mask.sum(dim=1)
         last_real_pos = seq_lengths - 1   # position of last real token (0-based)
 
-        # Gather last real logits
-        last_logits = logits[torch.arange(B, device=device), last_real_pos]  # [B, V]
-
-        # EOS must be allowed by model (top-k)
-        eos_allowed = torch.full((B,), True, dtype=torch.bool, device=device)
+        # Extraer logits solo de la última posición
+        last_logits = logits[torch.arange(B, device=self.device), last_real_pos]  # [B, V]
 
         if top_k is not None and top_k > 0:
             _, top_indices = torch.topk(last_logits, top_k, dim=-1)
-            eos_allowed = eos_allowed & (top_indices == self.tokenizer.eos_token_id).any(dim=-1)
+            eos_id = self.tokenizer.eos_token_id
+            eos_allowed = (top_indices == eos_id).any(dim=-1)
+            valid = valid & eos_allowed
 
-        valid = valid & eos_allowed
-
-        return valid.cpu().tolist()
-
-    def _get_probability(self, sequence):
-        """Get probability for a single sequence."""
-        text = self.with_prompt(self.sequence_to_string(sequence))
-        
-        # Tokenize
-        encoded = self.tokenizer(
-            text,
-            return_tensors="pt",
-            add_special_tokens=True
-        )
-        input_ids = encoded["input_ids"].to(self.device)
-
-        with torch.inference_mode():
-            output = self.model(input_ids)
-            logits = output.logits  # shape: (1, T, vocab)
-
-            # Optimized check (Vectorized)
-            if self._check_is_defined:
-                shift_logits = logits[:, :-1, :]  # Shape: (1, T-1, Vocab)
-                shift_labels = input_ids[:, 1:]  # Shape: (1, T-1)
-
-                if self._topk and self._topk > 0:
-                    topk_values, _ = torch.topk(shift_logits, self._topk, dim=-1)  # (1, T-1, k)
-                    cutoff_values = topk_values[:, :, -1].unsqueeze(-1)  # (1, T-1, 1)
-
-                    target_logits = torch.gather(shift_logits, -1, shift_labels.unsqueeze(-1))  # (1, T-1, 1)
-
-                    invalid_mask = target_logits < cutoff_values
-
-                    if invalid_mask.any():
-                        if self._debug:
-                            print(f"\n❌ Undefined sequence detected via vector check.")
-                        return False
-
-            # Final Probability Calculation
-            last_token_logits = logits[:, -1, :]
-
-            # Apply Top-K to last token
-            if self._topk is not None and self._topk > 0:
-                topk_values, topk_indices = torch.topk(last_token_logits, self._topk, dim=-1)
-                mask = torch.full_like(last_token_logits, float("-inf"))
-                mask.scatter_(1, topk_indices, topk_values)
-                last_token_logits = mask
-
-            probs = torch.softmax(last_token_logits, dim=-1)[0]
-            eos_prob = probs[self.tokenizer.eos_token_id].item()
-            return eos_prob > 0
+        del logits # ELIMINAR el objeto más pesado de la GPU
+        return valid
 
     def process_query(self, sequence: Sequence):
-        """Process a single query sequence."""
-        if self.guide.process_query(sequence) == False:
-            return False
-
-        return self._get_probability(sequence)
+        return self.process_query_batch([sequence])[0]
 
     def process_query_batch(self, sequences: list[Sequence]):
         """Process a batch of query sequences."""
-        assert isinstance(sequences, list), "Input must be a list of sequences"
-
-        if not sequences:
-            return []
-
-        dfa_accepts = [self.guide.process_query(seq) for seq in sequences]
-
-        batch = self.tokenize_batch(sequences)
-        model_accepts = self.check_sequences(
-            input_ids=batch["input_ids"],
-            attention_mask=batch["attention_mask"],
-            top_k=self._topk,
-        )
-
-        return [
-            dfa_acc and model_acc
-            for dfa_acc, model_acc in zip(dfa_accepts, model_accepts)
-        ]
+        if not sequences: return []
+    
+        all_valid = []
+        
+        # NO procesamos todo el guide al principio, lo hacemos por bloques
+        for i in range(0, len(sequences), self._batch_size):
+            batch = sequences[i:i + self._batch_size]
+            
+            # 1. Filtrar con el guide solo para este mini-batch
+            guide_results = [self.guide.process_query(seq) for seq in batch]
+            valid_indices = [j for j, passed in enumerate(guide_results) if passed]
+            
+            # Resultado por defecto: False
+            batch_results = torch.zeros(len(batch), dtype=torch.bool, device=self.device)
+            
+            if valid_indices:
+                valid_sequences = [batch[j] for j in valid_indices]
+                
+                # 2. Tokenizar y consultar GPT
+                tokenized = self.tokenize_batch(valid_sequences)
+                
+                # Liberamos memoria de la secuencia original antes de la inferencia pesada
+                valid_tensor = self.check_sequences(
+                    tokenized["input_ids"],
+                    tokenized["attention_mask"],
+                    top_k=self._topk
+                )
+                
+                # 3. Asignar resultados
+                batch_results[valid_indices] = valid_tensor
+                
+                # Limpiar tensores de GPU inmediatamente
+                del tokenized
+                del valid_tensor
+            
+            # Pasar a CPU y limpiar VRAM
+            all_valid.extend(batch_results.cpu().tolist())
+            del batch_results
+            
+            # Opcional: forzar limpieza de caché si la GPU es pequeña
+            # torch.cuda.empty_cache()
+            
+        return all_valid

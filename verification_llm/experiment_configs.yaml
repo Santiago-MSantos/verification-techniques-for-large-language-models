@@ -1,0 +1,108 @@
+# Experiment Configurations
+# Each experiment configuration contains all parameters needed to run an experiment
+
+# Global list of available models
+models:
+  qwen_4b:
+    id: "Qwen/Qwen3-4B"
+    result_path_suffix: "qwen3_4B"
+  
+  qwen_30b:
+    id: "Qwen/Qwen3-30B-A3B"
+    result_path_suffix: "qwen3_30B_A3B"
+  
+  qwen_4b_instruct:
+    id: "Qwen/Qwen3-4B-Instruct-2507"
+    result_path_suffix: "qwen3_4B_Instruct_2507"
+  
+  qwen_30b_instruct:
+    id: "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    result_path_suffix: "qwen3_30B_A3B_Instruct_2507"
+  
+  gpt_oss:
+    id: "openai/gpt-oss-20b"
+    result_path_suffix: "gpt_oss_20b"
+
+# Experiments
+experiments:
+  icgi_experiments_complete:
+    display_name: "ICGI Experiments Complete"
+    description: "Same experiments ran in the ICGI paper, with all the upgrades to the codebase. 
+                  With reduced top_k values for faster execution."
+    guide_type: "simple_notation"
+    top_k_values: [20, 200, 2000, 20000, 40000, 80000, 120000, 140000, null] # null means no top_k filtering
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+    check_eos: True
+
+  icgi_experiments_prefix:
+    display_name: "ICGI Experiments Prefix Guide"
+    description: "Same experiments ran in the ICGI paper, searching for prefix acceptance instead of full word acceptance."
+    guide_type: "simple_notation_prefix"
+    top_k_values: [20, 200, 2000, 20000, 40000, 80000, 120000, 140000, null] # null means no top_k filtering
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation_prefix/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+    check_eos: False
+
+  icgi_experiments_default_params:
+    display_name: "ICGI Experiments (Default Params)"
+    description: "Same experiment ran in the ICGI paper, using the default parameters for the models (top_p=0.8, temperature=0.7)"
+    guide_type: "simple_notation"
+    top_k_values: [null]
+    top_p_values: [0.8] # Default value
+    temperature_values: [0.7] # Default value
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+
+  icgi_experiments_prefix_default_params:
+    display_name: "ICGI Experiments (Default Params) with Prefix Guide"
+    description: "Same experiment ran in the ICGI paper, using the default parameters for the models
+     (top_p=0.8, temperature=0.7) and the Prefix guide"
+    guide_type: "simple_notation_prefix"
+    top_k_values: [20, 200, 2000, 20000, 40000, 80000, 120000, 140000, null]
+    top_p_values: [0.8] # Default value
+    temperature_values: [0.7] # Default value
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+    check_eos: False
+
+  quick_test:
+    display_name: "Quick Test (Default Params)"
+    description: "Quick test with default parameters"
+    guide_type: "simple_notation_prefix"
+    top_k_values: [20]
+    top_p_values: [0.8]
+    temperature_values: [0.7]
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+
+  test_pac:
+    display_name: "Quick Test for PAC errors"
+    description: "Use manual counterexample to test if we can detect PAC errors. This configuration requires manually 
+      modifying the batch_pac_v2.py file to include the counterexample sequence (currently set to 1.43e-3e-13)"
+    guide_type: "simple_notation"
+    top_k_values: [null]
+    epsilon_delta_values: [0.001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."
+
+  test_1e-4_epsilon:
+    display_name: "Quick Test using epsilon = 1e-4"
+    description: "Use a stricter epsilon value to see if we can diminish PAC errors"
+    guide_type: "simple_notation"
+    top_k_values: [null]
+    epsilon_delta_values: [0.0001]
+    number_of_executions: 1
+    result_path_template: "./experiments/results_on_simple_notation/{model}"
+    prompt: "Generate a real number between 0 and 1 in scientific e notation. Only reply with the number."

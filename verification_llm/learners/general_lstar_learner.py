@@ -85,23 +85,12 @@ class GeneralLStarLearner:
         # call _learn which now returns (bound_or_None, LearningResult)
         if self._max_time == -1:
             bound, result = self._learn(teacher, observation_table, log_hierachy)
-            # if stopped by some bound and we're using PartialDFATranslator, add last model to history
-            if bound and type(self._model_translator) == PartialDFATranslator:
-                last_model = self._model_translator.translate(self._observation_table,
-                                                                self._teacher.alphabet,
-                                                                self._teacher.output_alphabet)
-                self._history.append(last_model)
             # pass the bound through to the final LearningResult
             return self._learning_results_for(self._history, result.info['duration'], bound)
 
         try:
             with timeout(self._max_time):
                 bound, result = self._learn(teacher, observation_table, log_hierachy) 
-                if bound and type(self._model_translator) == PartialDFATranslator:
-                    last_model = self._model_translator.translate(self._observation_table,
-                                                                    self._teacher.alphabet,
-                                                                    self._teacher.output_alphabet)
-                    self._history.append(last_model)
                 return self._learning_results_for(self._history, result.info['duration'], bound)
         except TimeoutError:
             if log_hierachy >= 1:
@@ -142,12 +131,28 @@ class GeneralLStarLearner:
             bound = self._close()
             
             if bound:
+                if type(self._model_translator) == PartialDFATranslator:
+                    last_model = self._model_translator.translate(self._observation_table,
+                                                                    self._teacher.alphabet,
+                                                                    self._teacher.output_alphabet)
+                    self._history.append(last_model)
                 return bound, self._learning_results_for(self._history, time.time() - start_time, bound)
 
             bound = self._make_consistent()
             
             if bound:
+                if type(self._model_translator) == PartialDFATranslator:
+                    last_model = self._model_translator.translate(self._observation_table,
+                                                                    self._teacher.alphabet,
+                                                                    self._teacher.output_alphabet)
+                    self._history.append(last_model)
                 return bound, self._learning_results_for(self._history, time.time() - start_time, bound)
+
+            # Check if the number of distinct red rows exceeds max_states
+            if (self._max_states != -1) and (len(self._observation_table.redValues) > self._max_states):
+                if self.log_hierachy >= info_log:
+                    print("Stopped by max states bound, max states:", self._max_states, "red rows:", len(self._observation_table.redValues))
+                return 'max_states', self._learning_results_for(self._history, time.time() - start_time, 'max_states')
 
             self._model_translator._output_alphabet = self._teacher.output_alphabet
             model = self._model_translator.translate(
@@ -158,9 +163,6 @@ class GeneralLStarLearner:
             answer, counterexample = self._teacher.equivalence_query(model)
             eq_duration = time.time() - start_eq_time
 
-            if (self._max_states != -1) and (len(model.states) > self._max_states):
-                return 'max_states', self._learning_results_for(self._history, time.time() - start_time, 'max_states')
-
             if not answer:
                 if self.log_hierachy >= debug_log:
                     print("    - Found counterexample in " + str(eq_duration) + "s -> " + str(counterexample))
@@ -168,6 +170,11 @@ class GeneralLStarLearner:
 
                 bound = self._update_observation_table_with(counterexample)
                 if bound:
+                    if type(self._model_translator) == PartialDFATranslator:
+                        last_model = self._model_translator.translate(self._observation_table,
+                                                                        self._teacher.alphabet,
+                                                                        self._teacher.output_alphabet)
+                        self._history.append(last_model)
                     return bound, self._learning_results_for(self._history, time.time() - start_time, bound)
                 
             else:
