@@ -1,0 +1,22 @@
+{
+    "models": [
+        {
+            "name": "scientific_notation_placeholder_01",
+            "path": "placeholders/placeholder_model_01.json",
+            "status": "placeholder",
+            "description": "Replace with a serialized benchmark model for the scientific-notation suite."
+        },
+        {
+            "name": "scientific_notation_placeholder_02",
+            "path": "placeholders/placeholder_model_02.json",
+            "status": "placeholder",
+            "description": "Second benchmark slot for comparing the old baseline against the optimized configuration."
+        },
+        {
+            "name": "scientific_notation_placeholder_03",
+            "path": "placeholders/placeholder_model_03.json",
+            "status": "placeholder",
+            "description": "Additional benchmark slot for future model exports."
+        }
+    ]
+}

@@ -1,0 +1,36 @@
+digraph "DFA - 15c7a61e3e4946c683a9ff9fdccb4c0d" {
+	rankdir=LR size="8,5"
+	node [shape=doublecircle]
+	6
+	0
+	"2,.,0"
+	"4,7,e,0"
+	node [shape=circle]
+	"2,." -> "2,.,0" [label="Σ - {-, ., e}"]
+	"2,." -> "." [label="-, ., e"]
+	6 -> 6 [label="Σ - {-, ., e}"]
+	6 -> "4,7,e" [label=e]
+	6 -> "2,." [label="."]
+	6 -> "." [label="-"]
+	0 -> "." [label="Σ - {.}"]
+	0 -> "2,." [label="."]
+	"2,.,0" -> "2,.,0" [label="Σ - {-, ., e}"]
+	"2,.,0" -> "4,7,e" [label=e]
+	"2,.,0" -> "." [label="-, ."]
+	"4,7,e" -> "4,7,e,0" [label="Σ - {-, ., e}"]
+	"4,7,e" -> "." [label="., e"]
+	"4,7,e" -> "2,." [label="-"]
+	"4,7,e,0" -> "4,7,e,0" [label="Σ - {-, ., e}"]
+	"4,7,e,0" -> "." [label="-, ., e"]
+	"-" -> 6 [label="Σ - {-, ., 0, e}"]
+	"-" -> 0 [label=0]
+	"-" -> "." [label="-, ., e"]
+	"." -> "." [label="Σ"]
+	"ϵ" -> 6 [label="Σ - {-, ., 0, e}"]
+	"ϵ" -> 0 [label=0]
+	"ϵ" -> "." [label="., e"]
+	"ϵ" -> "-" [label="-"]
+	node [shape=point]
+	start
+	start -> "ϵ"
+}
