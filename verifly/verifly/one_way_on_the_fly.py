@@ -1,4 +1,4 @@
-from verifly.pctl import AtomicProposition, Negation, BoundedUntil, Next, PCTL_TRUE, PCTL_FALSE, Disjunction, Conjunction, Implication
+from verifly.tlm import AtomicProposition, Negation, BoundedUntil, Next, TLM_TRUE, TLM_FALSE, Disjunction, Conjunction, Implication
 from verifly.property_specification import PropertySpecification
 
 from verifly.abstract_interpreter import AbstractInterpreterInterface
@@ -38,12 +38,15 @@ class OnTheFlyChecker:
             return_no_states=return_no_states,
         )
     
-    def createBUStructureFromPropertySpec(self, state, property_spec, k):
-        label = property_spec.label_state(state)
+    def createBUStructureFromPropertySpec(self, state, property_spec, k, **kwargs):
+        label = property_spec.label_state(state, **kwargs)
         return BURecord(state=state, prob_from_root=1.0, label=label)
 
     def _check_bounded_core(self, state, k, property_spec, return_yes_states: bool = False, return_unknown_states: bool = False, return_no_states: bool = False):
-        root = self.createBUStructureFromPropertySpec(state, property_spec, k)
+        index_env : dict = {}
+        model_env : dict = {}
+    
+        root = self.createBUStructureFromPropertySpec(state, property_spec, k, index_env=index_env, model_env=model_env)
 
         # Dictionary to accumulate probability mass for YES and UNKNOWN-labeled states
         no_probs: dict = {}
@@ -100,7 +103,7 @@ class OnTheFlyChecker:
                 for (parent_state, parent_prob), lst in zip(batch_items, batch_results):
                     for (s, p) in lst:
                         pr = parent_prob * p
-                        r_prime = self.createBUStructureFromPropertySpec(s, property_spec, k)
+                        r_prime = self.createBUStructureFromPropertySpec(s, property_spec, k, index_env=index_env, model_env=model_env)
                         if self.debug:
                             print(f"Processing state: {s} with probability {p}")
                             print(f"BURecord for state {s}: {r_prime}")

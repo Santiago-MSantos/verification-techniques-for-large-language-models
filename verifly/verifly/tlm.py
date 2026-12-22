@@ -6,11 +6,11 @@ class AtomicProposition:
     def _constant(self):
         self._constant = True
 
-class PCTL_TRUE:
+class TLM_TRUE:
     def __init__(self):
         pass
 
-class PCTL_FALSE:
+class TLM_FALSE:
     def __init__(self):
         pass
 
@@ -47,7 +47,7 @@ class BoundedUntil:
 
 # Using BoundedUntil to define eventually and always
 def eventually(phi, k):
-    return BoundedUntil(PCTL_TRUE(), phi, k)
+    return BoundedUntil(TLM_TRUE(), phi, k)
 
 # Esto se rompe :(
 def always(phi, k):

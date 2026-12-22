@@ -8,17 +8,17 @@ from torch import nn
 from verifly.automaton import Automaton
 from verifly.gpt_acceptor_wrapper import GPT2GuidedInterpreterBatch
 from verifly.one_way_on_the_fly import OnTheFlyChecker
-from verifly.pctl import (
+from verifly.tlm import (
     AtomicProposition,
     BoundedUntil,
     Conjunction,
     Disjunction,
     Implication,
     Negation,
-    PCTL_FALSE,
-    PCTL_TRUE,
+    TLM_FALSE,
+    TLM_TRUE,
 )
-from verifly.property_specification import PCTLPropertySpecification
+from verifly.property_specification import TLMPropertySpecification
 
 
 class DummyTokenizer:
@@ -141,11 +141,11 @@ def main() -> None:
         Disjunction(zero, one),
         Conjunction(
             Negation(one),
-            Implication(one, PCTL_FALSE()),
+            Implication(one, TLM_FALSE()),
         ),
     )
-    formula = BoundedUntil(PCTL_TRUE(), target_formula, k=K)
-    property_spec = PCTLPropertySpecification(interpreter, formula)
+    formula = BoundedUntil(TLM_TRUE(), target_formula, k=K) #Bounded-1 Until
+    property_spec = TLMPropertySpecification(interpreter, formula)
 
     checker = OnTheFlyChecker(interpreter, debug=DEBUG)
     initial_state = interpreter.get_start_state()

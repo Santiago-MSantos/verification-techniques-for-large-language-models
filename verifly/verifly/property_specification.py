@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Any
-from . import pctl
+from . import tlm
 
 
 class PropertySpecification(ABC):
@@ -12,7 +12,7 @@ class PropertySpecification(ABC):
     """
 
     @abstractmethod
-    def label_state(self, state: Any) -> str:
+    def label_state(self, state: Any, **kwargs) -> str:
         raise NotImplementedError()
 
 
@@ -31,7 +31,7 @@ class AutomatonPropertySpecification(PropertySpecification):
         self.transition_fn = transition_fn
         self.property_type = "automaton"
 
-    def label_state(self, state: Any) -> str:
+    def label_state(self, state: Any, **kwargs) -> str:
         next_automaton_state = self.transition_fn(self.automaton, self.initial_automaton_state, state)
         if self._is_accepting(next_automaton_state):
             return "YES"
@@ -53,7 +53,7 @@ class AutomatonPropertySpecification(PropertySpecification):
         return False
 
 
-class PCTLPropertySpecification(PropertySpecification):
+class TLMPropertySpecification(PropertySpecification):
     """A minimal wrapper that uses existing PCTL formula objects to label states.
 
     This wrapper evaluates state formulas (atomic propositions and Boolean
@@ -66,20 +66,21 @@ class PCTLPropertySpecification(PropertySpecification):
         # Accept both the explicit two-argument form and a single
         # BoundedUntil instance for compatibility with examples.
         self.interpreter = interpreter
+
         if phi2 is None and hasattr(phi1, "phi1") and hasattr(phi1, "phi2"):
             self.phi1 = phi1.phi1
             self.phi2 = phi1.phi2
             self.k = getattr(phi1, "k", None)
         else:
-            self.phi1 = phi1 if phi2 is not None else pctl.PCTL_TRUE()
+            self.phi1 = phi1 if phi2 is not None else tlm.TLM_TRUE()
             self.phi2 = phi2 if phi2 is not None else phi1
             self.k = getattr(self.phi2, "k", None)
         self.property_type = "pctl"
 
     def description(self):
-        return "PCTL property specification"
+        return "TLM property specification"
 
-    def label_state(self, state: Any) -> str:
+    def label_state(self, state: Any, **kwargs) -> str:
         # YES if phi2 holds
         if self._eval_state_formula(state, self.phi2):
             return "YES"
@@ -87,25 +88,29 @@ class PCTLPropertySpecification(PropertySpecification):
         if not self._eval_state_formula(state, self.phi1):
             return "NO"
         return "UNKNOWN"
-
+    
+    def _evaluate_path_formula(self, state: Any) -> str:
+        """Evaluate a path formula from a state."""
+        raise NotImplementedError()
+    
     def _eval_state_formula(self, state: Any, formula) -> bool:
         """Evaluate a PCTL state formula against `state` using interpreter.
 
         Supports: PCTL_TRUE, PCTL_FALSE, AtomicProposition, Negation,
         Disjunction, Conjunction, Implication.
         """
-        if isinstance(formula, pctl.PCTL_TRUE):
+        if isinstance(formula, tlm.TLM_TRUE):
             return True
-        if isinstance(formula, pctl.PCTL_FALSE):
+        if isinstance(formula, tlm.TLM_FALSE):
             return False
-        if isinstance(formula, pctl.AtomicProposition):
+        if isinstance(formula, tlm.AtomicProposition):
             return self.interpreter.lab_eval(state, formula)
-        if isinstance(formula, pctl.Negation):
+        if isinstance(formula, tlm.Negation):
             return not self._eval_state_formula(state, formula.phi)
-        if isinstance(formula, pctl.Disjunction):
+        if isinstance(formula, tlm.Disjunction):
             return self._eval_state_formula(state, formula.phi1) or self._eval_state_formula(state, formula.phi2)
-        if isinstance(formula, pctl.Conjunction):
+        if isinstance(formula, tlm.Conjunction):
             return self._eval_state_formula(state, formula.phi1) and self._eval_state_formula(state, formula.phi2)
-        if isinstance(formula, pctl.Implication):
+        if isinstance(formula, tlm.Implication):
             return (not self._eval_state_formula(state, formula.phi1)) or self._eval_state_formula(state, formula.phi2)
         raise ValueError(f"Unsupported PCTL state formula: {formula}")

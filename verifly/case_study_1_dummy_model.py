@@ -96,7 +96,7 @@ class ExactStringProperty(PropertySpecification):
     target: str
     interpreter: GPT2GuidedInterpreterBatch
 
-    def label_state(self, state) -> str:
+    def label_state(self, state, **kwargs) -> str:
         generated_text = self.interpreter.sequence_to_string(state)
 
         if DEBUG:
