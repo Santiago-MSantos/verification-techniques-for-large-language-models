@@ -35,10 +35,6 @@ class Implication:
 
 # Path formulas
 
-class Next:
-    def __init__(self, phi:AtomicProposition):
-        self.phi = phi
-
 class BoundedUntil:
     def __init__(self, phi1:AtomicProposition, phi2:AtomicProposition, k:int):
         self.phi1 = phi1

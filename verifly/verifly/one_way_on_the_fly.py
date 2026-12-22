@@ -1,9 +1,3 @@
-from verifly.tlm import AtomicProposition, Negation, BoundedUntil, Next, TLM_TRUE, TLM_FALSE, Disjunction, Conjunction, Implication
-from verifly.property_specification import PropertySpecification
-
-from verifly.abstract_interpreter import AbstractInterpreterInterface
-
-
 class OnTheFlyChecker:
     def __init__(self, interpreter, debug: bool = False):
         """On-the-fly checker that adapts to batch-capable interpreters. Batch size is defined by the interpreter's batch_size attribute."""
