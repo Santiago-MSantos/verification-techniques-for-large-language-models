@@ -25,7 +25,7 @@ class GPT2GuidedInterpreterBatch(AbstractInterpreterInterface):
         Initialize the GPT-2 interpreter batch with a model, tokenizer, and a guiding finite automaton.
 
         Args:
-            model: The GPT-2 model or dummy.
+            model: The GPT-2 model or dummy model.
             tokenizer: The GPT-2 tokenizer.
             guide: The guiding finite automaton.
             top_k: The number of top-k next tokens to consider. If None, all tokens are considered.
