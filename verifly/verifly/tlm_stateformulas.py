@@ -1,3 +1,9 @@
+from abc import ABC
+
+from verifly.abstract_interpreter import AbstractInterpreterTransformationInterface
+
+
+
 class AtomicProposition:
     def __init__(self, label, value):
         self.label = label
@@ -15,7 +21,7 @@ class TLM_FALSE:
         pass
 
 class Negation:
-    def __init__(self, phi:AtomicProposition):
+    def __init__(self, phi: AtomicProposition):
         self.phi = phi
 
 class Disjunction:
@@ -33,18 +39,13 @@ class Implication:
         self.phi1 = phi1
         self.phi2 = phi2
 
-# Path formulas
+class ModelBinding:
+    def __init__(self, phi:AtomicProposition, modelLabel:str):
+        self.phi = phi
+        self.modelLabel = modelLabel
 
-class BoundedUntil:
-    def __init__(self, phi1:AtomicProposition, phi2:AtomicProposition, k:int):
-        self.phi1 = phi1
-        self.phi2 = phi2
-        self.k = k
+class ModelTransformation:
+    def __init__(self, phi:AtomicProposition, transformation:AbstractInterpreterTransformationInterface):
+        self.phi = phi
+        self.transformation = transformation
 
-# Using BoundedUntil to define eventually and always
-def eventually(phi, k):
-    return BoundedUntil(TLM_TRUE(), phi, k)
-
-# Esto se rompe :(
-def always(phi, k):
-    return Negation(eventually(Negation(phi), k))

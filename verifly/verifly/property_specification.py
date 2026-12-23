@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Any
-from . import tlm
+
+from verifly import tlm_pathformulas
+from . import tlm_stateformulas
 
 
 class PropertySpecification(ABC):
@@ -54,7 +56,7 @@ class AutomatonPropertySpecification(PropertySpecification):
 
 
 class TLMPropertySpecification(PropertySpecification):
-    """A minimal wrapper that uses existing PCTL formula objects to label states.
+    """A minimal wrapper that uses existing TLM formula objects to label states.
 
     This wrapper evaluates state formulas (atomic propositions and Boolean
     combinations) using the provided interpreter's `lab_eval` method. It is
@@ -72,45 +74,78 @@ class TLMPropertySpecification(PropertySpecification):
             self.phi2 = phi1.phi2
             self.k = getattr(phi1, "k", None)
         else:
-            self.phi1 = phi1 if phi2 is not None else tlm.TLM_TRUE()
+            self.phi1 = phi1 if phi2 is not None else tlm_stateformulas.TLM_TRUE()
             self.phi2 = phi2 if phi2 is not None else phi1
             self.k = getattr(self.phi2, "k", None)
-        self.property_type = "pctl"
+        self.property_type = "tlm"
 
     def description(self):
         return "TLM property specification"
 
     def label_state(self, state: Any, **kwargs) -> str:
         # YES if phi2 holds
-        if self._eval_state_formula(state, self.phi2):
+        if self._eval_state_formula(state, self.phi2, **kwargs):
             return "YES"
         # NO if phi1 does not hold
-        if not self._eval_state_formula(state, self.phi1):
+        if not self._eval_state_formula(state, self.phi1, **kwargs):
             return "NO"
         return "UNKNOWN"
     
-    def _evaluate_path_formula(self, state: Any) -> str:
-        """Evaluate a path formula from a state."""
-        raise NotImplementedError()
-    
-    def _eval_state_formula(self, state: Any, formula) -> bool:
-        """Evaluate a PCTL state formula against `state` using interpreter.
+    def _evaluate_path_formula(self, state: Any, path_formula: tlm_pathformulas.PathFormula) -> float:
+        """Evaluate a path formula from a trace and returns a probability."""
+        if isinstance(path_formula, tlm_pathformulas.IndexFormula):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.StateFormula):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.IndexBinding):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.ValidityCondition):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.Negation):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.Disjunction):
+            pass
+        if isinstance(path_formula, tlm_pathformulas.BoundedUntil):
+            pass
+        raise ValueError(f"Unsupported TLM path formula: {path_formula}")
 
-        Supports: PCTL_TRUE, PCTL_FALSE, AtomicProposition, Negation,
-        Disjunction, Conjunction, Implication.
+    
+    def _eval_state_formula(self, state: Any, formula, **kwargs) -> bool:
+        """Evaluate a TLM state formula against `state` using interpreter.
+
+        Supports: TLM_TRUE, TLM_FALSE, AtomicProposition, Negation,
+        Disjunction, Conjunction, Implication, ModelBinding, ModelTransformation,
+        ExistsPath, ProbInterval.
         """
-        if isinstance(formula, tlm.TLM_TRUE):
+        model_env = kwargs.get("model_env")
+        if model_env is None:
+            model_env = {}
+
+        if isinstance(formula, tlm_stateformulas.TLM_TRUE):
             return True
-        if isinstance(formula, tlm.TLM_FALSE):
+        if isinstance(formula, tlm_stateformulas.TLM_FALSE):
             return False
-        if isinstance(formula, tlm.AtomicProposition):
+        if isinstance(formula, tlm_stateformulas.AtomicProposition):
             return self.interpreter.lab_eval(state, formula)
-        if isinstance(formula, tlm.Negation):
-            return not self._eval_state_formula(state, formula.phi)
-        if isinstance(formula, tlm.Disjunction):
-            return self._eval_state_formula(state, formula.phi1) or self._eval_state_formula(state, formula.phi2)
-        if isinstance(formula, tlm.Conjunction):
-            return self._eval_state_formula(state, formula.phi1) and self._eval_state_formula(state, formula.phi2)
-        if isinstance(formula, tlm.Implication):
-            return (not self._eval_state_formula(state, formula.phi1)) or self._eval_state_formula(state, formula.phi2)
-        raise ValueError(f"Unsupported PCTL state formula: {formula}")
+        if isinstance(formula, tlm_stateformulas.Negation):
+            return not self._eval_state_formula(state, formula.phi, **kwargs)
+        if isinstance(formula, tlm_stateformulas.Disjunction):
+            return self._eval_state_formula(state, formula.phi1, **kwargs) or self._eval_state_formula(state, formula.phi2, **kwargs)
+        if isinstance(formula, tlm_stateformulas.Conjunction):
+            return self._eval_state_formula(state, formula.phi1, **kwargs) and self._eval_state_formula(state, formula.phi2, **kwargs)
+        if isinstance(formula, tlm_stateformulas.Implication):
+            return (not self._eval_state_formula(state, formula.phi1, **kwargs)) or self._eval_state_formula(state, formula.phi2, **kwargs)
+        if isinstance(formula, tlm_stateformulas.ModelBinding):
+            model_env[formula.modelLabel] = self.interpreter
+            kwargs["model_env"] = model_env
+            return self._eval_state_formula(state, formula.phi, **kwargs)
+        if isinstance(formula, tlm_stateformulas.ModelTransformation):
+            self.interpreter = formula.transformation.transform(self.interpreter)
+            return self._eval_state_formula(state, formula.phi, **kwargs)
+        if isinstance(formula, tlm_stateformulas.ExistsPath):
+            return self._evaluate_path_formula(state, formula.varphi) > 0
+        if isinstance(formula, tlm_stateformulas.ProbInterval):
+            prob = self._evaluate_path_formula(state, formula.varphi)
+            #Si usamos p_partial, acá sería una tupla
+            return prob <= formula.upper_bound and prob >= formula.lower_bound 
+        raise ValueError(f"Unsupported TLM state formula: {formula}")

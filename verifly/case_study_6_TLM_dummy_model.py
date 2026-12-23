@@ -8,9 +8,9 @@ from torch import nn
 from verifly.automaton import Automaton
 from verifly.gpt_acceptor_wrapper import GPT2GuidedInterpreterBatch
 from verifly.one_way_on_the_fly import OnTheFlyChecker
-from verifly.tlm import (
+from verifly.tlm_pathformulas import BoundedUntil
+from verifly.tlm_stateformulas import (
     AtomicProposition,
-    BoundedUntil,
     Conjunction,
     Disjunction,
     Implication,

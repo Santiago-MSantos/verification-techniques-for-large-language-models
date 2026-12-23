@@ -53,3 +53,13 @@ class AbstractInterpreterInterface(ABC):
             bool: True if the given atomic proposition is satisfied in the given state, False otherwise.
         """
         pass
+
+class AbstractInterpreterTransformationInterface(ABC):
+    @abstractmethod
+    def __init__(self):
+        super().__init__()
+
+    @abstractmethod
+    def transform(self, interpreter : AbstractInterpreterInterface) -> AbstractInterpreterInterface:
+        """Transforms an interpreter into another interpreter according to the specific transformation"""
+        pass
