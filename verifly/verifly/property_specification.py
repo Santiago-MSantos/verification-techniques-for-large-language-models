@@ -3,6 +3,7 @@ from typing import Any
 
 from verifly import tlm_pathformulas
 from . import tlm_stateformulas
+from . import tlm_statepathformulas
 
 
 class PropertySpecification(ABC):
@@ -56,33 +57,45 @@ class AutomatonPropertySpecification(PropertySpecification):
 
 
 class TLMPropertySpecification(PropertySpecification):
-    """A minimal wrapper that uses existing TLM formula objects to label states.
+    """Evaluate TLM state formulas and bounded-until path formulas.
 
-    This wrapper evaluates state formulas (atomic propositions and Boolean
-    combinations) using the provided interpreter's `lab_eval` method. It is
-    intended to be passed to the unified on-the-fly checkers.
+    State formulas receive a definite YES/NO label. A bounded-until path
+    formula uses UNKNOWN when the current state satisfies its left operand
+    but not its target, allowing the on-the-fly checker to continue exploring.
     """
 
     def __init__(self, interpreter, phi1, phi2=None):
-        # For bounded-until style checks we keep both phi1 and phi2.
-        # Accept both the explicit two-argument form and a single
-        # BoundedUntil instance for compatibility with examples.
         self.interpreter = interpreter
 
-        if phi2 is None and hasattr(phi1, "phi1") and hasattr(phi1, "phi2"):
-            self.phi1 = phi1.phi1
-            self.phi2 = phi1.phi2
-            self.k = getattr(phi1, "k", None)
+        if isinstance(phi1, tlm_pathformulas.BoundedUntil):
+            self.formula_kind = "bounded_until"
+            self.phi1 = self._unwrap_state_formula(phi1.phi1)
+            self.phi2 = self._unwrap_state_formula(phi1.phi2)
+            self.k = phi1.k
+        elif phi2 is not None:
+            self.formula_kind = "bounded_until"
+            self.phi1 = self._unwrap_state_formula(phi1)
+            self.phi2 = self._unwrap_state_formula(phi2)
+            self.k = getattr(phi2, "k", None)
         else:
-            self.phi1 = phi1 if phi2 is not None else tlm_stateformulas.TLM_TRUE()
-            self.phi2 = phi2 if phi2 is not None else phi1
-            self.k = getattr(self.phi2, "k", None)
+            self.formula_kind = "state"
+            self.state_formula = phi1
+            self.k = None
         self.property_type = "tlm"
+
+    @staticmethod
+    def _unwrap_state_formula(formula):
+        if isinstance(formula, tlm_pathformulas.StateFormula):
+            return formula.phi
+        return formula
 
     def description(self):
         return "TLM property specification"
 
     def label_state(self, state: Any, **kwargs) -> str:
+        if self.formula_kind == "state":
+            return "YES" if self._eval_state_formula(state, self.state_formula, **kwargs) else "NO"
+
         # YES if phi2 holds
         if self._eval_state_formula(state, self.phi2, **kwargs):
             return "YES"
@@ -91,10 +104,13 @@ class TLMPropertySpecification(PropertySpecification):
             return "NO"
         return "UNKNOWN"
     
-    def _evaluate_path_formula(self, state: Any, path_formula: tlm_pathformulas.PathFormula) -> float:
-        """Evaluate a path formula from a trace and returns a probability."""
-        if isinstance(path_formula, tlm_pathformulas.IndexFormula):
-            pass
+    def _evaluate_path_formula(
+        self,
+        state: Any,
+        path_formula: tlm_pathformulas.PathFormula,
+        **kwargs,
+    ) -> float:
+        """Evaluate a state test or bounded-until formula from ``state``."""
         if isinstance(path_formula, tlm_pathformulas.StateFormula):
             pass
         if isinstance(path_formula, tlm_pathformulas.IndexBinding):
@@ -108,6 +124,11 @@ class TLMPropertySpecification(PropertySpecification):
         if isinstance(path_formula, tlm_pathformulas.BoundedUntil):
             pass
         raise ValueError(f"Unsupported TLM path formula: {path_formula}")
+        if not isinstance(path_formula, tlm_pathformulas.BoundedUntil):
+            raise ValueError(f"Unsupported TLM path formula: {path_formula}")
+        if path_formula.k < 0:
+            raise ValueError("BoundedUntil requires a non-negative bound")
+
 
     
     def _eval_state_formula(self, state: Any, formula, **kwargs) -> bool:
@@ -142,10 +163,9 @@ class TLMPropertySpecification(PropertySpecification):
         if isinstance(formula, tlm_stateformulas.ModelTransformation):
             self.interpreter = formula.transformation.transform(self.interpreter)
             return self._eval_state_formula(state, formula.phi, **kwargs)
-        if isinstance(formula, tlm_stateformulas.ExistsPath):
-            return self._evaluate_path_formula(state, formula.varphi) > 0
-        if isinstance(formula, tlm_stateformulas.ProbInterval):
-            prob = self._evaluate_path_formula(state, formula.varphi)
-            #Si usamos p_partial, acá sería una tupla
+        if isinstance(formula, tlm_statepathformulas.ExistsPath):
+            return self._evaluate_path_formula(state, formula.varphi, **kwargs) > 0
+        if isinstance(formula, tlm_statepathformulas.ProbInterval):
+            prob = self._evaluate_path_formula(state, formula.varphi, **kwargs)
             return prob <= formula.upper_bound and prob >= formula.lower_bound 
         raise ValueError(f"Unsupported TLM state formula: {formula}")

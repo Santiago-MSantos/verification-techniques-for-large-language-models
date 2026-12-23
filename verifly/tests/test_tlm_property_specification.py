@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import unittest
+
+from verifly.one_way_on_the_fly import OnTheFlyChecker
+from verifly.property_specification import TLMPropertySpecification
+from verifly.tlm_pathformulas import BoundedUntil, StateFormula
+from verifly.tlm_stateformulas import (
+    AtomicProposition,
+    Conjunction,
+    Negation,
+)
+from verifly.tlm_statepathformulas import ProbInterval
+
+
+class BranchingInterpreter:
+    batch_size = 1
+
+    def lab_eval(self, state, proposition):
+        return proposition.label in state
+
+    def next(self, states):
+        return [
+            [
+                (("safe", "target"), 0.25),
+                (("safe", "other"), 0.75),
+            ]
+            for _ in states
+        ]
+
+
+class TLMPropertySpecificationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.interpreter = BranchingInterpreter()
+        self.checker = OnTheFlyChecker(self.interpreter)
+        self.safe = AtomicProposition("safe", True)
+        self.target = AtomicProposition("target", True)
+        self.unsafe = AtomicProposition("unsafe", True)
+        self.state_condition = Conjunction(self.target, Negation(self.unsafe))
+
+    def test_state_formula_is_decided_without_expanding(self) -> None:
+        property_spec = TLMPropertySpecification(self.interpreter, self.state_condition)
+
+        self.assertEqual(property_spec.label_state(("safe",)), "NO")
+        self.assertEqual(property_spec.label_state(("target",)), "YES")
+        self.assertEqual(
+            self.checker.check_property_specification(("safe",), property_spec),
+            0.0,
+        )
+
+    def test_bounded_until_uses_state_formula_operands(self) -> None:
+        path_formula = BoundedUntil(
+            StateFormula(self.safe),
+            StateFormula(self.target),
+            k=1,
+        )
+        property_spec = TLMPropertySpecification(self.interpreter, path_formula)
+
+        self.assertAlmostEqual(
+            self.checker.check_property_specification(("safe",), property_spec),
+            0.25,
+        )
+
+    def test_probability_interval_evaluates_bounded_until(self) -> None:
+        path_formula = BoundedUntil(
+            StateFormula(self.safe),
+            StateFormula(self.target),
+            k=1,
+        )
+        state_formula = ProbInterval(path_formula, 0.2, 0.3)
+        property_spec = TLMPropertySpecification(self.interpreter, state_formula)
+
+        self.assertEqual(property_spec.label_state(("safe",)), "YES")
+        self.assertEqual(
+            self.checker.check_property_specification(("safe",), property_spec),
+            1.0,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

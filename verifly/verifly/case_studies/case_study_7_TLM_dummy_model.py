@@ -8,16 +8,14 @@ from torch import nn
 from verifly.automaton import Automaton
 from verifly.gpt_acceptor_wrapper import GPT2GuidedInterpreterBatch
 from verifly.one_way_on_the_fly import OnTheFlyChecker
+from verifly.tlm_pathformulas import BoundedUntil
 from verifly.tlm_stateformulas import (
     AtomicProposition,
-    BoundedUntil,
     Conjunction,
-    Disjunction,
-    Implication,
     Negation,
-    TLM_FALSE,
     TLM_TRUE,
 )
+from verifly.tlm_statepathformulas import ProbInterval
 from verifly.property_specification import TLMPropertySpecification
 
 
@@ -137,30 +135,42 @@ def main() -> None:
 
     zero = AtomicProposition(label="0", value=True)
     one = AtomicProposition(label="1", value=True)
-    target_formula = Conjunction(
-        Disjunction(zero, one),
-        Conjunction(
-            Negation(one),
-            Implication(one, TLM_FALSE()),
-        ),
-    )
-    formula = BoundedUntil(TLM_TRUE(), target_formula, k=K) #Bounded-1 Until
-    property_spec = TLMPropertySpecification(interpreter, formula)
-
     checker = OnTheFlyChecker(interpreter, debug=DEBUG)
     initial_state = interpreter.get_start_state()
 
+    state_formula = Conjunction(one, Negation(zero))
+    state_property = TLMPropertySpecification(interpreter, state_formula)
+    state_result = checker.check_property_specification(
+        state=initial_state,
+        property_spec=state_property,
+    )
+
+    path_formula = BoundedUntil(
+        TLM_TRUE(),
+        one,
+        k=K,
+    )
+    path_property = TLMPropertySpecification(interpreter, path_formula)
     probability = checker.check_property_specification(
         state=initial_state,
-        property_spec=property_spec,
-        k=K,
+        property_spec=path_property,
+    )
+
+    interval_formula = ProbInterval(path_formula, lower_bound=0.5, upper_bound=0.5)
+    interval_property = TLMPropertySpecification(interpreter, interval_formula)
+    interval_result = checker.check_property_specification(
+        state=initial_state,
+        property_spec=interval_property,
     )
 
     print(f"Model: {MODEL_ID}")
     print(f"Prompt: {PROMPT_STR}")
-    print("PCTL formula: P=? [ true U<=1 ((0 or 1) and (not 1 and (1 implies false))) ]")
+    print(f"State formula result at the initial state: {state_result:.1f}")
+    print("Path formula: true U<=1 1")
+    print(f"Probability of the path formula: {probability:.12f}")
+    print("State formula: P[true U<=1 1] = 0.5")
+    print(f"Probability-interval formula result: {interval_result:.1f}")
     print(f"Temperature: {TEMPERATURE}")
-    print(f"Estimated probability (on-the-fly): {probability:.12f}")
 
 
 if __name__ == "__main__":
