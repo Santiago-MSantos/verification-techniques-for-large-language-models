@@ -111,7 +111,29 @@ class TLMPropertySpecification(PropertySpecification):
         **kwargs,
     ) -> float:
         """Evaluate a state test or bounded-until formula from ``state``."""
-        if isinstance(path_formula, tlm_pathformulas.StateFormula):
+        if not isinstance(path_formula, tlm_pathformulas.BoundedUntil):
+            raise ValueError(f"Unsupported TLM path formula: {path_formula}")
+        if path_formula.k < 0:
+            raise ValueError("BoundedUntil requires a non-negative bound")
+
+        phi1 = self._unwrap_state_formula(path_formula.phi1)
+        phi2 = self._unwrap_state_formula(path_formula.phi2)
+        if self._eval_state_formula(state, phi2, **kwargs):
+            return 1.0
+        if not self._eval_state_formula(state, phi1, **kwargs) or path_formula.k == 0:
+            return 0.0
+
+        next_formula = tlm_pathformulas.BoundedUntil(
+            path_formula.phi1,
+            path_formula.phi2,
+            path_formula.k - 1,
+        )
+        return sum(
+            probability * self._evaluate_path_formula(next_state, next_formula, **kwargs)
+            for next_state, probability in self.interpreter.next([state])[0]
+        )
+
+        '''if isinstance(path_formula, tlm_pathformulas.StateFormula):
             pass
         if isinstance(path_formula, tlm_pathformulas.IndexBinding):
             pass
@@ -124,11 +146,7 @@ class TLMPropertySpecification(PropertySpecification):
         if isinstance(path_formula, tlm_pathformulas.BoundedUntil):
             pass
         raise ValueError(f"Unsupported TLM path formula: {path_formula}")
-        if not isinstance(path_formula, tlm_pathformulas.BoundedUntil):
-            raise ValueError(f"Unsupported TLM path formula: {path_formula}")
-        if path_formula.k < 0:
-            raise ValueError("BoundedUntil requires a non-negative bound")
-
+            return float(self._eval_state_formula(state, path_formula.phi, **kwargs))'''
 
     
     def _eval_state_formula(self, state: Any, formula, **kwargs) -> bool:
