@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from verifly import tlm_pathformulas
+from verifly.trace import Trace
 from . import tlm_stateformulas
 from . import tlm_statepathformulas
 
@@ -89,6 +90,7 @@ class TLMPropertySpecification(PropertySpecification):
             return formula.phi
         return formula
 
+    
     def description(self):
         return "TLM property specification"
 
@@ -108,38 +110,61 @@ class TLMPropertySpecification(PropertySpecification):
         self,
         state: Any,
         path_formula: tlm_pathformulas.PathFormula,
+        trace : Trace, #Trace to check the path formula against
         interpreter=None,
+        current_index = 0, #Position in the trace
         **kwargs,
     ) -> float:
         """Evaluate a state test or bounded-until formula from ``state``."""
         if interpreter is None:
             interpreter = self.interpreter
-        if not isinstance(path_formula, tlm_pathformulas.BoundedUntil):
-            raise ValueError(f"Unsupported TLM path formula: {path_formula}")
-        if path_formula.k < 0:
-            raise ValueError("BoundedUntil requires a non-negative bound")
 
-        phi1 = self._unwrap_state_formula(path_formula.phi1)
-        phi2 = self._unwrap_state_formula(path_formula.phi2)
-        if self._eval_state_formula(state, phi2, interpreter=interpreter, **kwargs):
-            return 1.0
-        if not self._eval_state_formula(state, phi1, interpreter=interpreter, **kwargs) or path_formula.k == 0:
-            return 0.0
+        if isinstance(path_formula, tlm_pathformulas.StateFormula):
+            return float(self._eval_state_formula(state, path_formula.phi, interpreter=interpreter, **kwargs))
+        if isinstance(path_formula, tlm_pathformulas.IndexBinding):
+            index_env = kwargs.get("index_env")
+            if index_env is None:
+                index_env = {}
+            index_env[path_formula.index] = current_index
+            kwargs["index_env"] = index_env
+            return self._evaluate_path_formula(state, path_formula.varphi, trace=trace,interpreter=interpreter, current_index=current_index, **kwargs)
+        elif isinstance(path_formula, tlm_pathformulas.ValidityCondition):
+            index_env = kwargs.get("index_env")
+            model_env = kwargs.get("model_env")
+            if model_env is None:
+                model_env = {}
+            if index_env is None:
+                index_env = {}
+            return float(tlm_pathformulas.ValidityCondition.validate_condition(model_env, index_env, path_formula.x, path_formula.theta, trace))
+        elif isinstance(path_formula, tlm_pathformulas.BoundedUntil):
+            if path_formula.k < 0:
+                raise ValueError("BoundedUntil requires a non-negative bound")
 
-        next_formula = tlm_pathformulas.BoundedUntil(
-            path_formula.phi1,
-            path_formula.phi2,
-            path_formula.k - 1,
-        )
-        return sum(
-            probability * self._evaluate_path_formula(
-                next_state,
-                next_formula,
-                interpreter=interpreter,
-                **kwargs,
+            phi1 = self._unwrap_state_formula(path_formula.phi1)
+            phi2 = self._unwrap_state_formula(path_formula.phi2)
+            if self._eval_state_formula(state, phi2, interpreter=interpreter, **kwargs):
+                return 1.0
+            if not self._eval_state_formula(state, phi1, interpreter=interpreter, **kwargs) or path_formula.k == 0:
+                return 0.0
+
+            next_formula = tlm_pathformulas.BoundedUntil(
+                path_formula.phi1,
+                path_formula.phi2,
+                path_formula.k - 1,
             )
-            for next_state, probability in interpreter.next([state])[0]
-        )
+            return sum(
+                probability * self._evaluate_path_formula(
+                    next_state,
+                    next_formula,
+                    trace=trace,
+                    interpreter=interpreter,
+                    current_index=current_index,
+                    **kwargs,
+                )
+                for next_state, probability in interpreter.next([state])[0]
+            )
+        else:
+            raise ValueError(f"Unsupported TLM path formula: {path_formula}")
 
         '''if isinstance(path_formula, tlm_pathformulas.StateFormula):
             pass
@@ -197,8 +222,8 @@ class TLMPropertySpecification(PropertySpecification):
                 **kwargs,
             )
         if isinstance(formula, tlm_statepathformulas.ExistsPath):
-            return self._evaluate_path_formula(state, formula.varphi, interpreter=interpreter, **kwargs) > 0
+            return self._evaluate_path_formula(state, formula.varphi, trace=Trace([]), interpreter=interpreter, **kwargs) > 0
         if isinstance(formula, tlm_statepathformulas.ProbInterval):
-            prob = self._evaluate_path_formula(state, formula.varphi, interpreter=interpreter, **kwargs)
+            prob = self._evaluate_path_formula(state, formula.varphi, trace=Trace([]), interpreter=interpreter, **kwargs)
             return prob <= formula.upper_bound and prob >= formula.lower_bound 
         raise ValueError(f"Unsupported TLM state formula: {formula}")

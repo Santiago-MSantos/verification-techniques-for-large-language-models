@@ -2,6 +2,7 @@ from collections.abc import Iterable
 import torch
 
 from verifly.abstract_interpreter import AbstractInterpreterInterface
+from verifly.trace import Trace
 
 class QwenAcceptorWrapper(AbstractInterpreterInterface):
     """Qwen acceptor wrapper that also implements the AbstractInterpreterInterface.
@@ -610,4 +611,9 @@ class QwenAcceptorWrapper(AbstractInterpreterInterface):
 
         return allowed
 
-
+    def evaluate(self, trace: Trace, model_env: dict, index_env: dict) -> bool:
+        """
+        AbstractInterpreterInterface requires all models to have a way of evaluating a trace.
+        Placeholder implementation
+        """
+        return True

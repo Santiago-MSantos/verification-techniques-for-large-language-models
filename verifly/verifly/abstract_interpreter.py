@@ -1,4 +1,11 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from verifly.trace import Trace
 
 class AbstractInterpreterInterface(ABC):
     """The proposed algorithm abstracts from any specific language and from different semantic interpretations 
@@ -51,6 +58,20 @@ class AbstractInterpreterInterface(ABC):
         
         Returns:
             bool: True if the given atomic proposition is satisfied in the given state, False otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def evaluate(self, trace: Trace, model_env: dict, index_env: dict) -> bool:
+        """Evaluates the abstract interpreter on a given trace with respect to the provided model and index environments.
+        
+        Args:
+            trace: The input trace representing a sequence of states.
+            model_env: A dictionary representing the model environment.
+            index_env: A dictionary representing the index environment.
+        
+        Returns:
+            bool: The result of the evaluation based on the abstract interpreter's logic.
         """
         pass
 

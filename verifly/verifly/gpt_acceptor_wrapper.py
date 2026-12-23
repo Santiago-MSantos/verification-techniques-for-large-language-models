@@ -4,6 +4,7 @@ import torch
 
 from verifly.abstract_interpreter import AbstractInterpreterInterface
 from verifly.automaton import Automaton
+from verifly.trace import Trace
 
 class GPT2GuidedInterpreterBatch(AbstractInterpreterInterface):
     """ GPT-2 interpreter for On The Fly model checking with a guiding automaton. 
@@ -320,3 +321,11 @@ class GPT2GuidedInterpreterBatch(AbstractInterpreterInterface):
         # Looks like a pretty stupid method but given the potentially confusing way we represent states, 
         # this should help to easily obtain the starting state for those unfamiliar with the code.
         return () # Empty state
+
+    def evaluate(self, trace: Trace, model_env: dict, index_env: dict) -> bool:
+        """
+        AbstractInterpreterInterface requires all models to have a way of evaluating a trace.
+        Placeholder implementation
+        """
+        return True
+    
