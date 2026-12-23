@@ -8,6 +8,7 @@ from verifly.tlm_pathformulas import BoundedUntil, StateFormula
 from verifly.tlm_stateformulas import (
     AtomicProposition,
     Conjunction,
+    ModelTransformation,
     Negation,
 )
 from verifly.tlm_statepathformulas import ProbInterval
@@ -27,6 +28,26 @@ class BranchingInterpreter:
             ]
             for _ in states
         ]
+
+
+class TransformedBranchingInterpreter(BranchingInterpreter):
+    def next(self, states):
+        return [
+            [
+                (("safe", "target"), 0.75),
+                (("safe", "other"), 0.25),
+            ]
+            for _ in states
+        ]
+
+
+class ChangeToTargetInterpreter:
+    def __init__(self, base_interpreter):
+        self.base_interpreter = base_interpreter
+
+    def transform(self, interpreter):
+        self.input_interpreter = interpreter
+        return TransformedBranchingInterpreter()
 
 
 class TLMPropertySpecificationTests(unittest.TestCase):
@@ -75,6 +96,40 @@ class TLMPropertySpecificationTests(unittest.TestCase):
             self.checker.check_property_specification(("safe",), property_spec),
             1.0,
         )
+
+    def test_model_transformation_is_scoped_to_wrapped_path_formula(self) -> None:
+        path_formula = BoundedUntil(
+            StateFormula(self.safe),
+            StateFormula(self.target),
+            k=1,
+        )
+        wrapped_formula = ProbInterval(path_formula, 0.7, 0.8)
+        formula = ModelTransformation(
+            phi=wrapped_formula,
+            transformation=ChangeToTargetInterpreter(self.interpreter),
+        )
+        property_spec = TLMPropertySpecification(self.interpreter, formula)
+
+        self.assertEqual(property_spec.label_state(("safe",)), "YES")
+        self.assertEqual(
+            self.checker.check_property_specification(("safe",), property_spec),
+            1.0,
+        )
+        self.assertEqual(property_spec.interpreter, self.interpreter)
+        self.assertIs(property_spec.interpreter, self.interpreter)
+        self.assertAlmostEqual(
+            self._base_target_probability(("safe",)),
+            0.25,
+        )
+
+    def _base_target_probability(self, state):
+        path_formula = BoundedUntil(
+            StateFormula(self.safe),
+            StateFormula(self.target),
+            k=1,
+        )
+        property_spec = TLMPropertySpecification(self.interpreter, path_formula)
+        return property_spec._evaluate_path_formula(state, path_formula)
 
 
 if __name__ == "__main__":
